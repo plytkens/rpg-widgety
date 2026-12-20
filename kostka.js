@@ -81,75 +81,144 @@
     document.head.appendChild(s);
   }
 
-  function faceTex(T, num) {
+  var FONT = { 4: 30, 6: 54, 8: 34, 10: 34, 12: 44, 20: 34 };
+  function faceTex(T, num, sides) {
     var c = document.createElement('canvas'); c.width = c.height = 128;
     var x = c.getContext('2d');
     x.fillStyle = '#a3222a'; x.fillRect(0, 0, 128, 128);
     x.fillStyle = '#f6dc8f'; x.strokeStyle = '#4c0c10'; x.lineWidth = 2;
-    x.font = 'bold ' + (num > 9 ? 36 : 42) + 'px Cinzel, Georgia, serif';
+    var f = FONT[sides] || 34; if (num > 9) f = Math.round(f * 0.86);
+    x.font = 'bold ' + f + 'px Cinzel, Georgia, serif';
     x.textAlign = 'center'; x.textBaseline = 'middle';
-    var t = String(num) + (num === 6 || num === 9 ? '.' : '');
-    x.strokeText(t, 64, 88); x.fillText(t, 64, 88);
+    var t = String(num) + ((num === 6 || num === 9) && sides > 6 ? '.' : '');
+    x.strokeText(t, 64, 66); x.fillText(t, 64, 66);
     var tx = new T.CanvasTexture(c); tx.anisotropy = 4;
     return tx;
   }
 
-  function Die3D(box) {
-    var T = THREE, S = 210;
-    var r = new T.WebGLRenderer({ antialias: true, alpha: true });
-    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setSize(S, S);
-    box.appendChild(r.domElement);
-    var sc = new T.Scene(), cam = new T.PerspectiveCamera(35, 1, 0.1, 50);
-    cam.position.set(0, 0, 5.3);
-    sc.add(new T.AmbientLight(0xffffff, 0.55));
-    var l1 = new T.DirectionalLight(0xfff1d6, 0.95); l1.position.set(2, 3, 5); sc.add(l1);
-    var l2 = new T.DirectionalLight(0xffc89a, 0.35); l2.position.set(-3, -2, 2); sc.add(l2);
-    var g = new T.IcosahedronGeometry(1.3, 0);
-    if (g.index) g = g.toNonIndexed();
-    var P = g.attributes.position, n = P.count / 3, uv = new Float32Array(P.count * 2), faces = [];
-    for (var i = 0; i < n; i++) {
-      uv.set([0, 0, 1, 0, 0.5, 1], i * 6); g.addGroup(i * 3, 3, i);
-      var a = new T.Vector3().fromBufferAttribute(P, i * 3), b = new T.Vector3().fromBufferAttribute(P, i * 3 + 1), c = new T.Vector3().fromBufferAttribute(P, i * 3 + 2);
-      var cen = a.clone().add(b).add(c).divideScalar(3);
-      var nm = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
-      if (nm.dot(cen) < 0) nm.negate();
-      faces.push({ n: nm, up: c.clone().sub(cen).normalize(), num: 0 });
+  var DIE_CACHE = {};
+  function makeDie(T, s) {
+    if (DIE_CACHE[s]) return DIE_CACHE[s];
+    var polys = [], V = function (x, y, z) { return new T.Vector3(x, y, z); };
+    if (s === 10) {
+      var h = 1.12, z0 = h * (1 - Math.cos(Math.PI / 5)) / (1 + Math.cos(Math.PI / 5)), r = 1.02, U = [], L = [];
+      for (var i = 0; i < 5; i++) {
+        var a = i * 2 * Math.PI / 5, b = a + Math.PI / 5;
+        U.push(V(r * Math.cos(a), r * Math.sin(a), z0)); L.push(V(r * Math.cos(b), r * Math.sin(b), -z0));
+      }
+      var Tp = V(0, 0, h), Bt = V(0, 0, -h);
+      for (i = 0; i < 5; i++) {
+        polys.push([Tp, U[i], L[i], U[(i + 1) % 5]]);
+        polys.push([Bt, L[(i + 4) % 5], U[i], L[i]]);
+      }
+    } else {
+      var g0 = s === 4 ? new T.TetrahedronGeometry(1.45) : s === 6 ? new T.BoxGeometry(1.75, 1.75, 1.75) : s === 8 ? new T.OctahedronGeometry(1.4) : s === 12 ? new T.DodecahedronGeometry(1.35) : new T.IcosahedronGeometry(1.3);
+      if (g0.index) g0 = g0.toNonIndexed();
+      var P = g0.attributes.position;
+      for (i = 0; i < P.count; i += 3) polys.push([V().fromBufferAttribute(P, i), V().fromBufferAttribute(P, i + 1), V().fromBufferAttribute(P, i + 2)]);
     }
-    g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.computeVertexNormals();
-    var k = 1;
-    faces.forEach(function (f) {
-      if (f.num) return; f.num = k;
-      var op = faces.filter(function (h) { return !h.num && h.n.dot(f.n) < -0.99; })[0];
-      if (op) op.num = 21 - k; k++;
+    var faces = [];
+    polys.forEach(function (p) {
+      var cen = p.reduce(function (a, v) { return a.add(v); }, V(0, 0, 0)).divideScalar(p.length);
+      var n = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0])).normalize();
+      if (n.dot(cen) < 0) { n.negate(); p.reverse(); }
+      var f = faces.filter(function (q) { return q.n.dot(n) > 0.999; })[0];
+      if (!f) { f = { n: n, polys: [] }; faces.push(f); }
+      f.polys.push(p);
     });
-    var mats = faces.map(function (f) { return new T.MeshStandardMaterial({ map: faceTex(T, f.num), roughness: 0.32, metalness: 0.08, flatShading: true }); });
-    var mesh = new T.Mesh(g, mats);
-    mesh.add(new T.LineSegments(new T.EdgesGeometry(g), new T.LineBasicMaterial({ color: 0xe0b95e })));
-    sc.add(mesh);
-    var Z = new T.Vector3(0, 0, 1), tilt = new T.Quaternion().setFromEuler(new T.Euler(-0.32, 0.26, 0));
-    function target(v) {
-      var f = faces.filter(function (h) { return h.num === v; })[0] || faces[0];
+    faces.forEach(function (f) {
+      var vs = [];
+      f.polys.forEach(function (p) { p.forEach(function (v) { if (!vs.some(function (w) { return w.distanceTo(v) < 1e-4; })) vs.push(v); }); });
+      var c = vs.reduce(function (a, v) { return a.add(v); }, V(0, 0, 0)).divideScalar(vs.length), R = 0, up;
+      vs.forEach(function (v) { R = Math.max(R, v.distanceTo(c)); });
+      if (s === 10) {
+        up = vs.reduce(function (a, v) { return Math.abs(v.z) > Math.abs(a.z) ? v : a; }).clone().sub(c);
+      } else {
+        var best = null, bd = 1e9;
+        for (var a = 0; a < vs.length; a++) for (var b = a + 1; b < vs.length; b++) { var d = vs[a].distanceTo(vs[b]); if (d < bd - 1e-4) { bd = d; best = [vs[a], vs[b]]; } }
+        up = best[0].clone().add(best[1]).multiplyScalar(0.5).sub(c);
+      }
+      up.sub(f.n.clone().multiplyScalar(up.dot(f.n))).normalize();
+      f.c = c; f.R = R; f.up = up; f.right = up.clone().cross(f.n).normalize();
+    });
+    if (s === 4) faces.forEach(function (f, i) { f.num = i + 1; });
+    else {
+      var kk = 1;
+      faces.forEach(function (f) {
+        if (f.num) return; f.num = kk;
+        var op = faces.filter(function (h) { return !h.num && h.n.dot(f.n) < -0.99; })[0];
+        if (op) op.num = s + 1 - kk; kk++;
+      });
+    }
+    var pos = [], uvs = [], geo = new T.BufferGeometry(), start = 0;
+    faces.forEach(function (f, fi) {
+      var cnt = 0;
+      f.polys.forEach(function (p) {
+        for (var t = 1; t + 1 < p.length; t++) [p[0], p[t], p[t + 1]].forEach(function (v) {
+          pos.push(v.x, v.y, v.z);
+          var d = v.clone().sub(f.c);
+          uvs.push(0.5 + d.dot(f.right) / (2 * f.R) * 0.98, 0.5 + d.dot(f.up) / (2 * f.R) * 0.98);
+          cnt++;
+        });
+      });
+      geo.addGroup(start, cnt, fi); start += cnt;
+    });
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+    geo.computeVertexNormals();
+    var mats = faces.map(function (f) { return new T.MeshStandardMaterial({ map: faceTex(T, f.num, s), roughness: 0.32, metalness: 0.08, flatShading: true }); });
+    var edges = new T.EdgesGeometry(geo, 1);
+    return (DIE_CACHE[s] = { geo: geo, mats: mats, faces: faces, edges: edges });
+  }
+
+  var SUPPORTED = { 4: 1, 6: 1, 8: 1, 10: 1, 12: 1, 20: 1 };
+  function Tray(box, sides, cellPx) {
+    var T = THREE, n = sides.length, cols = Math.min(n, 4), rows = Math.ceil(n / 4), SP = 3.1;
+    var W = cols * cellPx, H = rows * cellPx;
+    var r = new T.WebGLRenderer({ antialias: true, alpha: true });
+    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setSize(W, H);
+    box.innerHTML = ''; box.appendChild(r.domElement);
+    var sc = new T.Scene(), cam = new T.PerspectiveCamera(30, W / H, 0.1, 100);
+    cam.position.set(0, 0, rows * SP / 2 / Math.tan(15 * Math.PI / 180));
+    sc.add(new T.AmbientLight(0xffffff, 0.55));
+    var l1 = new T.DirectionalLight(0xfff1d6, 0.95); l1.position.set(2, 3, 6); sc.add(l1);
+    var l2 = new T.DirectionalLight(0xffc89a, 0.35); l2.position.set(-3, -2, 3); sc.add(l2);
+    var Z = new T.Vector3(0, 0, 1), dice = sides.map(function (s, i) {
+      var d = makeDie(T, s), m = new T.Mesh(d.geo, d.mats);
+      m.add(new T.LineSegments(d.edges, new T.LineBasicMaterial({ color: 0xe0b95e })));
+      var home = new T.Vector3(((i % 4) - (cols - 1) / 2) * SP, -((Math.floor(i / 4)) - (rows - 1) / 2) * SP, 0);
+      m.position.copy(home); sc.add(m);
+      return { m: m, d: d, home: home };
+    });
+    function target(D, v) {
+      var f = D.d.faces.filter(function (h) { return h.num === v; })[0] || D.d.faces[0];
       var q1 = new T.Quaternion().setFromUnitVectors(f.n, Z);
       var up = f.up.clone().applyQuaternion(q1);
-      var q2 = new T.Quaternion().setFromAxisAngle(Z, Math.PI / 2 - Math.atan2(up.y, up.x));
-      return tilt.clone().multiply(q2.multiply(q1));
+      return new T.Quaternion().setFromAxisAngle(Z, Math.PI / 2 - Math.atan2(up.y, up.x)).multiply(q1);
     }
     function render() { r.render(sc, cam); }
     var busy = false;
     return {
-      snap: function (v) { if (busy) return; mesh.quaternion.copy(target(v)); mesh.position.set(0, 0, 0); render(); },
-      roll: function (v, done) {
+      snap: function (vals) { if (busy) return; dice.forEach(function (D, i) { D.m.quaternion.copy(target(D, vals[i])); D.m.position.copy(D.home); }); render(); },
+      roll: function (vals, done) {
         busy = true;
-        var qEnd = target(v), qStart = new T.Quaternion().setFromEuler(new T.Euler(Math.random() * 6.3, Math.random() * 6.3, Math.random() * 6.3));
-        var ax = new T.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
-        var spins = (3 + Math.random() * 2) * Math.PI * 2, dur = 1700, t0 = performance.now(), side = Math.random() < 0.5 ? -1 : 1;
+        var t0 = performance.now(), P = dice.map(function (D, i) {
+          return {
+            qE: target(D, vals[i]), qS: new T.Quaternion().setFromEuler(new T.Euler(Math.random() * 6.3, Math.random() * 6.3, Math.random() * 6.3)),
+            ax: new T.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
+            sp: (3 + Math.random() * 2) * Math.PI * 2, dur: 1500 + Math.random() * 400, side: Math.random() < 0.5 ? -1 : 1, hop: 0.7 + Math.random() * 0.4
+          };
+        });
+        var maxDur = Math.max.apply(null, P.map(function (p) { return p.dur; }));
         (function step(now) {
-          var t = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - t, 3);
-          var q = qStart.clone().slerp(qEnd, e);
-          mesh.quaternion.copy(new T.Quaternion().setFromAxisAngle(ax, spins * (1 - e)).multiply(q));
-          mesh.position.set(side * 1.7 * (1 - e), Math.abs(Math.sin(t * Math.PI * 3.2)) * 0.9 * (1 - t), 0);
+          dice.forEach(function (D, i) {
+            var p = P[i], t = Math.min(1, (now - t0) / p.dur), e = 1 - Math.pow(1 - t, 3);
+            D.m.quaternion.copy(new T.Quaternion().setFromAxisAngle(p.ax, p.sp * (1 - e)).multiply(p.qS.clone().slerp(p.qE, e)));
+            D.m.position.set(D.home.x + p.side * 1.8 * (1 - e), D.home.y + Math.abs(Math.sin(t * Math.PI * 3.2)) * p.hop * (1 - t), 0);
+          });
           render();
-          if (t < 1) requestAnimationFrame(step); else { busy = false; mesh.position.set(0, 0, 0); mesh.quaternion.copy(qEnd); render(); done(); }
+          if (now - t0 < maxDur) requestAnimationFrame(step);
+          else { busy = false; dice.forEach(function (D, i) { D.m.position.copy(D.home); D.m.quaternion.copy(P[i].qE); }); render(); done(); }
         })(t0);
       }
     };
@@ -193,7 +262,7 @@
         (adv === 1 ? '  ·  przewaga' : adv === -1 ? '  ·  utrudnienie' : '') + '</p>' : '') +
       '<div class="rw-chips rw-c1"></div>' +
       '<p class="rw-res rw-cz" aria-live="polite" aria-atomic="true">' + (hasD20 ? 'Kliknij kość, aby rzucić' : '') + '</p>' +
-      (dmg ? '<p class="rw-mods rw-dmods' + (hasD20 ? ' rw-hid' : '') + '">Obrażenia: ' + esc(o.obr) + (o.rodzaj ? ' (' + esc(o.rodzaj) + ')' : '') + '</p><div class="rw-chips rw-c2"></div><p class="rw-dmg rw-cz" aria-live="polite" aria-atomic="true"></p>' : '') +
+      (dmg ? '<p class="rw-mods rw-dmods' + (hasD20 ? ' rw-hid' : '') + '">Obrażenia: ' + esc(o.obr) + (o.rodzaj ? ' (' + esc(o.rodzaj) + ')' : '') + '</p><div class="rw-3d rw-dtray" style="display:flex;justify-content:center"></div><div class="rw-chips rw-c2"></div><p class="rw-dmg rw-cz" aria-live="polite" aria-atomic="true"></p>' : '') +
       '<div class="rw-btns">' +
       '<button class="rw-b rw-hid rw-luck"></button>' +
       '<button class="rw-b rw-hid rw-insp"></button>' +
@@ -203,15 +272,21 @@
 
     var q = function (c) { return el.querySelector(c); };
     var die = q('.rw-die'), dn = q('.rw-dn'), RM = reduced(), d3 = null;
-    if (die) loadThree(function (err) {
+    var three = false, dtray = null, dmgOk = dmg && SUPPORTED[dmg.f];
+    if (die || dmgOk) loadThree(function (err) {
       if (err || !window.THREE) return;
+      three = true;
       try {
-        var hb = document.createElement('div'); hb.className = 'rw-3d';
-        var nd = Die3D(hb); die.innerHTML = ''; die.appendChild(hb); d3 = nd; dn = null;
-        d3.snap(rolled && dice.length ? dice[pick].v : 20);
-      } catch (e) { d3 = null; }
+        if (die) {
+          var hb = document.createElement('div'); hb.className = 'rw-3d';
+          var nd = Tray(hb, [20], 210); die.innerHTML = ''; die.appendChild(hb); d3 = nd; dn = null;
+          d3.snap([rolled && dice.length ? dice[pick].v : 20]);
+        }
+        if (dmgOk && !hasD20 && !dmgDone) { dtray = Tray(q('.rw-dtray'), arr(dmg.n, dmg.f), dmg.n > 1 ? 110 : 160); dtray.snap(arr(dmg.n, dmg.f)); }
+      } catch (e) { d3 = null; dtray = null; }
     });
-    function face(v) { if (d3) d3.snap(v); else if (dn) dn.textContent = v; }
+    function arr(n, v) { var a = []; for (var i = 0; i < n; i++) a.push(v); return a; }
+    function face(v) { if (d3) d3.snap([v]); else if (dn) dn.textContent = v; }
     var dice = [], pick = 0, luckUsed = 0, inspUsed = false, rolled = false, dmgDone = null, locked = false, log = [];
 
     function best() {
@@ -231,7 +306,7 @@
     }
     function anim(v, done) {
       if (RM || !die) { done(); return; }
-      if (d3) { d3.roll(v, done); return; }
+      if (d3) { d3.roll([v], done); return; }
       die.classList.remove('rw-spin'); void die.offsetWidth; die.classList.add('rw-spin');
       var n = 0, iv = setInterval(function () { dn.textContent = rnd(20); if (++n > 12) { clearInterval(iv); die.classList.remove('rw-spin'); done(); } }, 55);
     }
@@ -272,6 +347,18 @@
       var sum = vals.reduce(function (a, b) { return a + b; }, 0) + dmg.b;
       dmgDone = { vals: vals, sum: sum, crit: crit, n: n };
       var dm = q('.rw-dmods'); if (dm) dm.classList.remove('rw-hid');
+      q('.rw-roll').classList.add('rw-hid'); q('.rw-acc').classList.add('rw-hid');
+      if (three && dmgOk && !RM) {
+        try {
+          if (!dtray || n !== dmg.n || hasD20) dtray = Tray(q('.rw-dtray'), arr(n, dmg.f), n > 1 ? 110 : 160);
+          dtray.roll(vals, function () { showDmg(vals, sum, crit); });
+          return;
+        } catch (e) { }
+      }
+      if (three && dmgOk) { try { dtray = Tray(q('.rw-dtray'), arr(n, dmg.f), n > 1 ? 110 : 160); dtray.snap(vals); } catch (e) { } }
+      showDmg(vals, sum, crit);
+    }
+    function showDmg(vals, sum, crit) {
       var c2 = q('.rw-c2'); c2.innerHTML = vals.map(function (v) { return '<span class="rw-chip rw-pick">' + v + '</span>'; }).join('');
       q('.rw-dmg').innerHTML = vals.join(' + ') + (dmg.b ? ' ' + sg(dmg.b) : '') + ' = <span class="rw-crit">' + sum + '</span>' + (o.rodzaj ? ' ' + esc(o.rodzaj) : '') +
         (o.polowa ? '  ·  połowa: ' + Math.floor(sum / 2) : '') + (crit ? '  ·  krytyk: kości x2' : '');

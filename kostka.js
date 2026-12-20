@@ -26,6 +26,7 @@
     '.rw-b:hover{background:rgba(122,90,46,.16)}' +
     '.rw-b.rw-main{background:#8e1f1a;border-color:#5e1210;color:#f6e7c8}.rw-b.rw-main:hover{background:#a3261f}' +
     '.rw-hid{display:none}' +
+    '.rw-3d canvas{display:block;filter:drop-shadow(0 8px 6px rgba(60,30,10,.4))}' +
     '.rw-note{font-style:italic;font-weight:600;font-size:16px;color:#5c4320;margin:8px 0 0;min-height:1em}';
 
   function inject() {
@@ -68,6 +69,91 @@
     '<polygon points="75,36 82,50 68,50" fill="#ffffff" opacity=".12"/>' +
     '<g font-family="Cinzel,serif" font-weight="700" fill="#e0b95e" opacity=".7" font-size="11" text-anchor="middle"><text x="55" y="27">8</text><text x="96" y="27">14</text><text x="39" y="67">2</text><text x="111" y="67">12</text><text x="75" y="130">10</text></g>' +
     '<text class="rw-dn" x="75" y="86" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="28" fill="#f6dc8f" stroke="#4c0c10" stroke-width=".6">20</text></svg>';
+
+
+  function loadThree(cb) {
+    if (window.THREE) return cb();
+    var ex = document.getElementById('rw-three');
+    if (ex) { ex.addEventListener('load', function () { cb(); }); ex.addEventListener('error', function () { cb(true); }); return; }
+    var s = document.createElement('script'); s.id = 'rw-three';
+    s.src = 'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js';
+    s.onload = function () { cb(); }; s.onerror = function () { cb(true); };
+    document.head.appendChild(s);
+  }
+
+  function faceTex(T, num) {
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var x = c.getContext('2d');
+    x.fillStyle = '#a3222a'; x.fillRect(0, 0, 128, 128);
+    x.fillStyle = '#f6dc8f'; x.strokeStyle = '#4c0c10'; x.lineWidth = 2;
+    x.font = 'bold ' + (num > 9 ? 36 : 42) + 'px Cinzel, Georgia, serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    var t = String(num) + (num === 6 || num === 9 ? '.' : '');
+    x.strokeText(t, 64, 88); x.fillText(t, 64, 88);
+    var tx = new T.CanvasTexture(c); tx.anisotropy = 4;
+    return tx;
+  }
+
+  function Die3D(box) {
+    var T = THREE, S = 210;
+    var r = new T.WebGLRenderer({ antialias: true, alpha: true });
+    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setSize(S, S);
+    box.appendChild(r.domElement);
+    var sc = new T.Scene(), cam = new T.PerspectiveCamera(35, 1, 0.1, 50);
+    cam.position.set(0, 0, 5.3);
+    sc.add(new T.AmbientLight(0xffffff, 0.55));
+    var l1 = new T.DirectionalLight(0xfff1d6, 0.95); l1.position.set(2, 3, 5); sc.add(l1);
+    var l2 = new T.DirectionalLight(0xffc89a, 0.35); l2.position.set(-3, -2, 2); sc.add(l2);
+    var g = new T.IcosahedronGeometry(1.3, 0);
+    if (g.index) g = g.toNonIndexed();
+    var P = g.attributes.position, n = P.count / 3, uv = new Float32Array(P.count * 2), faces = [];
+    for (var i = 0; i < n; i++) {
+      uv.set([0, 0, 1, 0, 0.5, 1], i * 6); g.addGroup(i * 3, 3, i);
+      var a = new T.Vector3().fromBufferAttribute(P, i * 3), b = new T.Vector3().fromBufferAttribute(P, i * 3 + 1), c = new T.Vector3().fromBufferAttribute(P, i * 3 + 2);
+      var cen = a.clone().add(b).add(c).divideScalar(3);
+      var nm = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      if (nm.dot(cen) < 0) nm.negate();
+      faces.push({ n: nm, up: c.clone().sub(cen).normalize(), num: 0 });
+    }
+    g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.computeVertexNormals();
+    var k = 1;
+    faces.forEach(function (f) {
+      if (f.num) return; f.num = k;
+      var op = faces.filter(function (h) { return !h.num && h.n.dot(f.n) < -0.99; })[0];
+      if (op) op.num = 21 - k; k++;
+    });
+    var mats = faces.map(function (f) { return new T.MeshStandardMaterial({ map: faceTex(T, f.num), roughness: 0.32, metalness: 0.08, flatShading: true }); });
+    var mesh = new T.Mesh(g, mats);
+    mesh.add(new T.LineSegments(new T.EdgesGeometry(g), new T.LineBasicMaterial({ color: 0xe0b95e })));
+    sc.add(mesh);
+    var Z = new T.Vector3(0, 0, 1), tilt = new T.Quaternion().setFromEuler(new T.Euler(-0.32, 0.26, 0));
+    function target(v) {
+      var f = faces.filter(function (h) { return h.num === v; })[0] || faces[0];
+      var q1 = new T.Quaternion().setFromUnitVectors(f.n, Z);
+      var up = f.up.clone().applyQuaternion(q1);
+      var q2 = new T.Quaternion().setFromAxisAngle(Z, Math.PI / 2 - Math.atan2(up.y, up.x));
+      return tilt.clone().multiply(q2.multiply(q1));
+    }
+    function render() { r.render(sc, cam); }
+    var busy = false;
+    return {
+      snap: function (v) { if (busy) return; mesh.quaternion.copy(target(v)); mesh.position.set(0, 0, 0); render(); },
+      roll: function (v, done) {
+        busy = true;
+        var qEnd = target(v), qStart = new T.Quaternion().setFromEuler(new T.Euler(Math.random() * 6.3, Math.random() * 6.3, Math.random() * 6.3));
+        var ax = new T.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+        var spins = (3 + Math.random() * 2) * Math.PI * 2, dur = 1700, t0 = performance.now(), side = Math.random() < 0.5 ? -1 : 1;
+        (function step(now) {
+          var t = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - t, 3);
+          var q = qStart.clone().slerp(qEnd, e);
+          mesh.quaternion.copy(new T.Quaternion().setFromAxisAngle(ax, spins * (1 - e)).multiply(q));
+          mesh.position.set(side * 1.7 * (1 - e), Math.abs(Math.sin(t * Math.PI * 3.2)) * 0.9 * (1 - t), 0);
+          render();
+          if (t < 1) requestAnimationFrame(step); else { busy = false; mesh.position.set(0, 0, 0); mesh.quaternion.copy(qEnd); render(); done(); }
+        })(t0);
+      }
+    };
+  }
 
   var LAB = { test: 'Test umiejętności', obrona: 'Rzut obronny', atak: 'Atak', obrazenia: 'Obrażenia', inicjatywa: 'Inicjatywa', inny: 'Rzut' };
 
@@ -116,7 +202,16 @@
       '</div><p class="rw-note"></p></div>';
 
     var q = function (c) { return el.querySelector(c); };
-    var die = q('.rw-die'), dn = q('.rw-dn'), RM = reduced();
+    var die = q('.rw-die'), dn = q('.rw-dn'), RM = reduced(), d3 = null;
+    if (die) loadThree(function (err) {
+      if (err || !window.THREE) return;
+      try {
+        var hb = document.createElement('div'); hb.className = 'rw-3d';
+        var nd = Die3D(hb); die.innerHTML = ''; die.appendChild(hb); d3 = nd; dn = null;
+        d3.snap(rolled && dice.length ? dice[pick].v : 20);
+      } catch (e) { d3 = null; }
+    });
+    function face(v) { if (d3) d3.snap(v); else if (dn) dn.textContent = v; }
     var dice = [], pick = 0, luckUsed = 0, inspUsed = false, rolled = false, dmgDone = null, locked = false, log = [];
 
     function best() {
@@ -134,8 +229,9 @@
       if (target == null || typ === 'inicjatywa' || typ === 'inny') return { t: t, s: null, txt: typ === 'inicjatywa' ? 'Inicjatywa' : 'Wynik dla MG' };
       return { t: t, s: t >= target, txt: t >= target ? 'Sukces' : 'Porażka' };
     }
-    function anim(done) {
+    function anim(v, done) {
       if (RM || !die) { done(); return; }
+      if (d3) { d3.roll(v, done); return; }
       die.classList.remove('rw-spin'); void die.offsetWidth; die.classList.add('rw-spin');
       var n = 0, iv = setInterval(function () { dn.textContent = rnd(20); if (++n > 12) { clearInterval(iv); die.classList.remove('rw-spin'); done(); } }, 55);
     }
@@ -144,7 +240,7 @@
       var d20open = hasD20 && rolled && !locked && !dmgDone;
       if (hasD20 && rolled) {
         var r = outcome(), v = dice[pick].v;
-        dn.textContent = v;
+        face(v);
         var ch = q('.rw-c1'); ch.innerHTML = '';
         if (dice.length > 1 || dice[0].old) dice.forEach(function (d, i) {
           var b = document.createElement('button');
@@ -184,8 +280,10 @@
 
     if (die) die.onclick = function () {
       if (rolled) return; rolled = true;
-      anim(function () {
-        dice = [{ v: rnd(20) }]; if (adv) dice.push({ v: rnd(20) });
+      var nd = [{ v: rnd(20) }]; if (adv) nd.push({ v: rnd(20) });
+      var show = nd.length > 1 ? (adv === -1 ? Math.min(nd[0].v, nd[1].v) : Math.max(nd[0].v, nd[1].v)) : nd[0].v;
+      anim(show, function () {
+        dice = nd;
         pick = best();
         log.push('k20: ' + dice.map(function (d) { return d.v; }).join(' i ') + (adv === 1 ? ' (przewaga)' : adv === -1 ? ' (utrudnienie)' : ''));
         die.setAttribute('aria-label', 'Kość rzucona'); die.style.cursor = 'default';
@@ -194,11 +292,11 @@
     };
     q('.rw-luck').onclick = function () {
       if (locked || dmgDone) return;
-      anim(function () { luckUsed++; var v = rnd(20); dice.push({ v: v }); log.push('punkt szczęścia: dodatkowa k20 = ' + v); pick = best(); draw(); });
+      var v = rnd(20); anim(v, function () { luckUsed++; dice.push({ v: v }); log.push('punkt szczęścia: dodatkowa k20 = ' + v); pick = best(); draw(); });
     };
     q('.rw-insp').onclick = function () {
       if (locked || inspUsed || dmgDone) return;
-      anim(function () { inspUsed = true; var old = dice[pick].v, v = rnd(20); dice[pick] = { v: v, old: old }; log.push('Inspiracja: przerzut ' + old + ' na ' + v); draw(); });
+      var v = rnd(20); anim(v, function () { inspUsed = true; var old = dice[pick].v; dice[pick] = { v: v, old: old }; log.push('Inspiracja: przerzut ' + old + ' na ' + v); draw(); });
     };
     q('.rw-roll').onclick = rollDmg;
     q('.rw-acc').onclick = function () {

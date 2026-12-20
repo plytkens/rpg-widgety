@@ -14,8 +14,8 @@
     '.rp-os{font-size:16px;font-style:italic;font-weight:600;color:#5c4320}' +
     '.rp-ex{font-family:"Cinzel",serif;font-size:11px;font-weight:700;letter-spacing:.5px;color:#8e1f1a;border:1px solid #8e1f1a;border-radius:3px;padding:1px 6px;margin-left:6px;vertical-align:2px;white-space:nowrap}' +
     '.rp-lab{display:block;font-family:"Cinzel",serif;font-weight:700;font-size:13px;letter-spacing:1px;color:#4a300f;margin:16px 0 6px}' +
-    '.rp-ta{width:100%;box-sizing:border-box;font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:18px;padding:8px 10px;border:1.5px solid #7a5a2e;border-radius:4px;background:rgba(122,90,46,.07);color:#2a1c0a}' +
-    '.rp-ta:focus{outline:none;border-color:#4a300f;background:rgba(122,90,46,.11)}.rp-ta::placeholder{color:#806640;font-style:italic}' +
+    '.rp-ta{width:100%;box-sizing:border-box;font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:18px;padding:8px 10px;border:1.5px solid #7a5a2e!important;border-radius:4px;background:rgba(122,90,46,.07)!important;background-color:rgba(122,90,46,.07)!important;color:#2a1c0a!important;box-shadow:none!important}' +
+    '.rp-ta:hover,.rp-ta:focus{outline:none!important;border-color:#4a300f!important;background:rgba(122,90,46,.11)!important;background-color:rgba(122,90,46,.11)!important}.rp-ta::placeholder{color:#806640;font-style:italic}' +
     '.rp-wax{font-family:"Cinzel",serif;font-weight:700;font-size:14px;letter-spacing:1px;background:#8e1f1a;color:#f6e7c8;border:2px solid #5e1210;border-radius:999px;padding:9px 22px;cursor:pointer}' +
     '.rp-wax:hover{background:#a3261f}' +
     '.rp-hint{text-align:center;font-style:italic;font-weight:600;font-size:15px;color:#5c4320;margin:0 0 8px}' +

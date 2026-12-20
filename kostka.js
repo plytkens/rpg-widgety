@@ -1,30 +1,32 @@
 /* rpg-widgety: kostka.js - interaktywne rzuty w stylu BG3 (kampania D&D Galdahara) */
 (function () {
-  var CSS = '.rw-bx{background:#17120d;border:2px solid #b08d48;outline:1px solid #6e5527;outline-offset:-7px;border-radius:8px;padding:1.4rem 1.4rem 1.2rem;color:#efe2c2;font-family:"Cormorant Garamond",Georgia,serif;text-align:center}' +
+  var CSS = '.rw-bx{position:relative;background:#f1e4c4;background-image:radial-gradient(ellipse at center,#f6ebcf 0%,#efe0bb 55%,#dcc48f 100%);border:2px solid #7a5a2e;outline:1px solid #7a5a2e;outline-offset:-8px;border-radius:6px;padding:1.6rem 1.4rem 1.3rem;color:#2a1c0a;font-family:"Cormorant Garamond",Georgia,serif;text-align:center}' +
+    '.rw-cor{position:absolute;width:22px;height:22px;border:2px solid #7a5a2e}' +
+    '.rw-tl{top:14px;left:14px;border-right:none;border-bottom:none}.rw-tr{top:14px;right:14px;border-left:none;border-bottom:none}.rw-bl{bottom:14px;left:14px;border-right:none;border-top:none}.rw-br{bottom:14px;right:14px;border-left:none;border-top:none}' +
     '.rw-cz{font-family:"Cinzel",Georgia,serif;font-weight:700;letter-spacing:1px}' +
-    '.rw-lab{font-size:12px;color:#b08d48;margin:0}' +
-    '.rw-sk{font-size:20px;margin:2px 0 10px;color:#f3e6c4}' +
-    '.rw-dc{display:inline-block;border:1.5px solid #b08d48;border-radius:6px;padding:4px 14px;margin-bottom:6px}' +
-    '.rw-dc b{font-size:28px;display:block;line-height:1.1}' +
+    '.rw-lab{font-size:12px;color:#7a5a2e;margin:0}' +
+    '.rw-sk{font-size:20px;margin:2px 0 10px;color:#3a2410}' +
+    '.rw-dc{display:inline-block;border:2px solid #7a5a2e;border-radius:6px;padding:4px 16px;margin-bottom:4px;background:rgba(122,90,46,.08)}' +
+    '.rw-dc b{font-size:28px;display:block;line-height:1.1;color:#3a2410}' +
     '.rw-die{background:none;border:none;padding:0;cursor:pointer;display:block;margin:6px auto}' +
-    '.rw-die:focus-visible{outline:2px solid #e9c46a;outline-offset:4px;border-radius:50%}' +
-    '.rw-die svg{transition:transform .7s cubic-bezier(.2,.8,.2,1)}' +
+    '.rw-die:focus-visible{outline:2px solid #7a5a2e;outline-offset:4px;border-radius:50%}' +
+    '.rw-die svg{transition:transform .7s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 4px 4px rgba(60,30,10,.35))}' +
     '.rw-spin svg{transform:rotate(720deg) scale(1.08)}' +
-    '.rw-mods{font-size:18px;font-weight:600;color:#d9c79f;margin:4px 0}' +
+    '.rw-mods{font-size:18px;font-weight:700;color:#4a3519;margin:4px 0}' +
     '.rw-chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0;min-height:10px}' +
-    '.rw-chip{font-family:"Cinzel",serif;font-weight:700;font-size:16px;min-width:38px;padding:4px 8px;border:1.5px solid #6e5527;border-radius:6px;background:#221a12;color:#bfae88}' +
-    '.rw-chip.rw-pick{border-color:#e9c46a;color:#fff3cf;background:#3a2c17}' +
+    '.rw-chip{font-family:"Cinzel",serif;font-weight:700;font-size:16px;min-width:38px;padding:4px 8px;border:1.5px solid #a88850;border-radius:6px;background:rgba(122,90,46,.08);color:#6b5230}' +
+    '.rw-chip.rw-pick{border-color:#8e1f1a;color:#f6e7c8;background:#8e1f1a}' +
     '.rw-chip.rw-can{cursor:pointer}' +
-    '.rw-chip s{color:#7d6b4a}' +
-    '.rw-res{font-size:28px;margin:6px 0 2px;min-height:1.2em}' +
-    '.rw-dmg{font-size:24px;margin:4px 0;min-height:0}' +
-    '.rw-ok{color:#8fd18a}.rw-bad{color:#e07a6a}.rw-crit{color:#f2c94c}' +
+    '.rw-chip s{color:#a88850}.rw-chip.rw-pick s{color:#e3b9a4}' +
+    '.rw-res{font-size:28px;margin:6px 0 2px;min-height:1.2em;color:#2a1c0a}' +
+    '.rw-dmg{font-size:24px;margin:4px 0;min-height:0;color:#2a1c0a}' +
+    '.rw-ok{color:#2f6b2a}.rw-bad{color:#9b2a1f}.rw-crit{color:#a0670f}' +
     '.rw-btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px}' +
-    '.rw-b{font-family:"Cinzel",serif;font-weight:700;font-size:13px;letter-spacing:.5px;background:#221a12;color:#efe2c2;border:1.5px solid #b08d48;border-radius:999px;padding:8px 16px;cursor:pointer}' +
-    '.rw-b:hover{background:#30241a}' +
-    '.rw-b.rw-main{background:#8e1f1a;border-color:#c0392b;color:#fff1d6}' +
+    '.rw-b{font-family:"Cinzel",serif;font-weight:700;font-size:13px;letter-spacing:.5px;background:rgba(122,90,46,.08);color:#3a2410;border:2px solid #7a5a2e;border-radius:999px;padding:8px 16px;cursor:pointer}' +
+    '.rw-b:hover{background:rgba(122,90,46,.16)}' +
+    '.rw-b.rw-main{background:#8e1f1a;border-color:#5e1210;color:#f6e7c8}.rw-b.rw-main:hover{background:#a3261f}' +
     '.rw-hid{display:none}' +
-    '.rw-note{font-style:italic;font-weight:600;font-size:16px;color:#b8a780;margin:8px 0 0;min-height:1em}';
+    '.rw-note{font-style:italic;font-weight:600;font-size:16px;color:#5c4320;margin:8px 0 0;min-height:1em}';
 
   function inject() {
     if (document.getElementById('rw-kostka-css')) return;
@@ -55,11 +57,17 @@
   }
   function send(t) { if (typeof sendPrompt === 'function') sendPrompt(t); else console.log(t); }
 
-  var D20 = '<svg width="140" height="140" viewBox="0 0 150 150" aria-hidden="true">' +
-    '<polygon points="75,6 135,40 135,110 75,144 15,110 15,40" fill="#2a2016" stroke="#e9c46a" stroke-width="3"/>' +
-    '<polygon points="75,30 118,104 32,104" fill="#3a2c17" stroke="#b08d48" stroke-width="2"/>' +
-    '<g stroke="#b08d48" stroke-width="1.5"><line x1="75" y1="6" x2="75" y2="30"/><line x1="135" y1="40" x2="118" y2="104"/><line x1="15" y1="40" x2="32" y2="104"/><line x1="15" y1="40" x2="75" y2="30"/><line x1="135" y1="40" x2="75" y2="30"/><line x1="75" y1="144" x2="32" y2="104"/><line x1="75" y1="144" x2="118" y2="104"/><line x1="15" y1="110" x2="32" y2="104"/><line x1="135" y1="110" x2="118" y2="104"/></g>' +
-    '<text class="rw-dn" x="75" y="88" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="30" fill="#fff3cf">20</text></svg>';
+  var D20 = '<svg width="150" height="150" viewBox="0 0 150 150" aria-hidden="true"><g stroke="#e0b95e" stroke-width="1.6" stroke-linejoin="round">' +
+    '<polygon points="75,5 15,40 75,30" fill="#8f1c22"/><polygon points="75,5 135,40 75,30" fill="#a3222a"/>' +
+    '<polygon points="15,40 75,30 36,101" fill="#741419"/><polygon points="135,40 75,30 114,101" fill="#86181e"/>' +
+    '<polygon points="15,40 36,101 15,110" fill="#5a0f14"/><polygon points="135,40 114,101 135,110" fill="#681117"/>' +
+    '<polygon points="15,110 36,101 75,145" fill="#4c0c10"/><polygon points="135,110 114,101 75,145" fill="#5a0f14"/>' +
+    '<polygon points="36,101 114,101 75,145" fill="#6b1218"/>' +
+    '<polygon points="75,30 114,101 36,101" fill="#b52a30"/>' +
+    '<polygon points="75,5 135,40 135,110 75,145 15,110 15,40" fill="none" stroke-width="3"/></g>' +
+    '<polygon points="75,36 82,50 68,50" fill="#ffffff" opacity=".12"/>' +
+    '<g font-family="Cinzel,serif" font-weight="700" fill="#e0b95e" opacity=".7" font-size="11" text-anchor="middle"><text x="55" y="27">8</text><text x="96" y="27">14</text><text x="39" y="67">2</text><text x="111" y="67">12</text><text x="75" y="130">10</text></g>' +
+    '<text class="rw-dn" x="75" y="86" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="28" fill="#f6dc8f" stroke="#4c0c10" stroke-width=".6">20</text></svg>';
 
   var LAB = { test: 'Test umiejętności', obrona: 'Rzut obronny', atak: 'Atak', obrazenia: 'Obrażenia', inicjatywa: 'Inicjatywa', inny: 'Rzut' };
 
@@ -89,7 +97,7 @@
     var cel = typ === 'atak' ? (o.kp != null ? ['KP', o.kp] : ['KP', '?']) : (hasD20 && typ !== 'inicjatywa' && typ !== 'inny' ? ['ST', o.st != null ? o.st : '?'] : null);
     var target = typ === 'atak' ? o.kp : o.st;
 
-    el.innerHTML = '<div class="rw-bx">' +
+    el.innerHTML = '<div class="rw-bx"><span class="rw-cor rw-tl"></span><span class="rw-cor rw-tr"></span><span class="rw-cor rw-bl"></span><span class="rw-cor rw-br"></span>' +
       '<h2 class="sr-only">' + esc(LAB[typ] || 'Rzut') + ': ' + esc(o.nazwa || '') + '</h2>' +
       '<p class="rw-lab rw-cz">' + esc(LAB[typ] || 'Rzut') + '</p>' +
       '<p class="rw-sk rw-cz">' + esc(o.nazwa || '') + '</p>' +
